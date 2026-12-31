@@ -48,9 +48,9 @@ public class ExcelSheetReaderTests
     [Fact]
     public void Read_BlankLine_KeepsRowNumbering()
     {
-        List<List<int>> expected = [[1], [], [1]];
+        List<List<int>> expected = [[1], [], [2]];
 
-        Assert.Equal(expected, EvaluateAll(ReadSheet("1\n\n=A1")));
+        Assert.Equal(expected, EvaluateAll(ReadSheet("1\n\n=A1+A1")));
     }
 
     [Fact]
@@ -63,8 +63,11 @@ public class ExcelSheetReaderTests
     [InlineData("abc")]
     [InlineData("-1")]
     [InlineData("2147483648")]
-    public void Read_InvalidCell_ThrowsFormatException(string content)
+    public void Read_InvalidCell_ReturnsCellWithError(string content)
     {
-        Assert.Throws<FormatException>(() => ReadSheet(content));
+        Cell cell = ReadSheet(content)[0][0];
+
+        Assert.Equal(CellType.INVALID, cell.Type);
+        Assert.Equal("#INVVAL", cell.Error);
     }
 }

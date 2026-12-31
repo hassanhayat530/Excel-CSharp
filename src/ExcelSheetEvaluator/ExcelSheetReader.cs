@@ -44,6 +44,6 @@ static class ExcelSheetReader
         {
             return new ValueCell(value);
         }
-        throw new FormatException($"Invalid cell: '{content}'");
+        return new InvalidCell();
     }
 }

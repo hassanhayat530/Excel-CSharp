@@ -13,18 +13,28 @@ static class ExcelSheetWriter
                 {
                     writer.Write(CELL_SEPARATOR);
                 }
-
-                Cell cell = row[col];
-                if (cell.Type == CellType.EMPTY)
-                {
-                    writer.Write(EMPTY_CELL);
-                }
-                else
-                {
-                    writer.Write(cell.evaluate());
-                }
+                WriteCell(row[col], writer);
             }
             writer.WriteLine();
+        }
+    }
+
+    private static void WriteCell(Cell cell, TextWriter writer)
+    {
+        if (cell.Type == CellType.EMPTY)
+        {
+            writer.Write(EMPTY_CELL);
+            return;
+        }
+
+        int value = cell.evaluate();
+        if (cell.Error != null)
+        {
+            writer.Write(cell.Error);
+        }
+        else
+        {
+            writer.Write(value);
         }
     }
 }

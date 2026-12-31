@@ -27,7 +27,6 @@ public class FormulaCellTests
     [InlineData("B1-A1", -5)]
     [InlineData("A1*B1", 14)]
     [InlineData("A1/B1", 3)]
-    [InlineData("A1", 7)]
     [InlineData("A1+C1", 7)]
     [InlineData("A1+Z1", 7)]
     [InlineData("A1+A99", 7)]
@@ -65,13 +64,35 @@ public class FormulaCellTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("A1+")]
-    [InlineData("A1+A1+A1")]
-    public void Evaluate_InvalidFormula_ThrowsFormatException(string formula)
+    [InlineData("", "#MISSOP")]
+    [InlineData("A1", "#MISSOP")]
+    [InlineData("error", "#MISSOP")]
+    [InlineData("+", "#FORMULA")]
+    [InlineData("A1+", "#FORMULA")]
+    [InlineData("+A1", "#FORMULA")]
+    [InlineData("A1+A1+A1", "#FORMULA")]
+    [InlineData("A1+bus", "#FORMULA")]
+    [InlineData("A1+5", "#FORMULA")]
+    [InlineData("A2+bus", "#FORMULA")] // A2 is the formula itself, but it has a syntax error
+    [InlineData("A1/B1", "#DIV0")]
+    [InlineData("A1/Z99", "#DIV0")]
+    [InlineData("A1+C1", "#ERROR")]
+    [InlineData("C1/B1", "#ERROR")]
+    public void Evaluate_WrongFormula_SetsError(string formula, string expectedError)
     {
-        List<List<Cell>> table = [[new ValueCell(1)]];
+        List<List<Cell>> table = [[new ValueCell(1), new EmptyCell(), new InvalidCell()]];
+        FormulaCell cell = AddFormula(table, formula);
 
-        Assert.Throws<FormatException>(() => new FormulaCell(table, formula).evaluate());
+        cell.evaluate();
+
+        Assert.Equal(expectedError, cell.Error);
+    }
+
+    [Fact]
+    public void Evaluate_SmallestIntDividedByMinusOne_DoesNotThrow()
+    {
+        List<List<Cell>> table = [[new ValueCell(int.MinValue), new ValueCell(-1)]];
+
+        Assert.Equal(int.MinValue, new FormulaCell(table, "A1/B1").evaluate());
     }
 }
