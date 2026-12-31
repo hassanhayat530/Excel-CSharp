@@ -19,17 +19,25 @@ class FormulaTokenReader(StringReader reader) : ITokenReader {
 
             if (IsOperator(ch)) 
             {
-                string tempOperand = currentOperand;
-                currentOperand = string.Empty;
                 pendingOperator = ch;
-
-                return new Token(tempOperand, TokenType.OPERATOR);
+                return ReturnCurrentOperand();
             }
 
             currentOperand += ch;
         }
 
+        if (!currentOperand.Equals(string.Empty))
+        {
+            return ReturnCurrentOperand();
+        }
         return new Token("", TokenType.END_OF_READER);
+    }
+
+    Token ReturnCurrentOperand()
+    {
+        string tempOperand = currentOperand;
+        currentOperand = string.Empty;
+        return new Token(tempOperand, TokenType.OPERAND);
     }
 
     static bool IsOperator(char c) {
