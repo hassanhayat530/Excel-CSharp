@@ -13,8 +13,9 @@ class FormulaCell : Cell
     private EvaluationState state = EvaluationState.NOT_STARTED;
     private int value;
 
-    // The formula that this cell is waiting for, used to go through the cells of a cycle
-    private FormulaCell? currentOperand;
+    // Filled in when the formula is parsed
+    private readonly List<Cell> operands = new List<Cell>();
+    private string operatorSymbol = "";
 
     public FormulaCell(List<List<Cell>> sheetTable, string formula_)
     {
@@ -23,20 +24,64 @@ class FormulaCell : Cell
         formula = formula_;
     }
 
+    // Uses a stack instead of recursion, because a long chain of formulas
+    // might be causing a stack overflow in the tests?
     public override int evaluate()
     {
-        if (state == EvaluationState.NOT_STARTED)
+        if (state == EvaluationState.FINISHED)
         {
-            state = EvaluationState.IN_PROGRESS;
-            EvaluateFormula();
-            state = EvaluationState.FINISHED;
+            return value;
+        }
+
+        var waitingCells = new Stack<FormulaCell>();
+        waitingCells.Push(this);
+
+        while (waitingCells.Count > 0)
+        {
+            FormulaCell cell = waitingCells.Peek();
+            if (cell.state == EvaluationState.NOT_STARTED)
+            {
+                cell.state = EvaluationState.IN_PROGRESS;
+                cell.ParseFormula();
+            }
+            if (cell.state == EvaluationState.FINISHED)
+            {
+                waitingCells.Pop();
+                continue;
+            }
+
+            FormulaCell? operand = cell.FindUnfinishedOperand();
+            if (operand == null)
+            {
+                cell.CalculateResult();
+            }
+            else if (operand.state == EvaluationState.NOT_STARTED)
+            {
+                waitingCells.Push(operand);
+            }
+            else
+            {
+                // The operand is already waiting on the stack, so we found a cycle
+                MarkCycle(waitingCells, operand);
+            }
         }
         return value;
     }
 
-    private void EvaluateFormula()
+    // The cycle consists of all cells from the top of the stack down to firstCell
+    private static void MarkCycle(Stack<FormulaCell> waitingCells, FormulaCell firstCell)
     {
-        var operands = new List<string>();
+        FormulaCell cell;
+        do
+        {
+            cell = waitingCells.Pop();
+            cell.FinishWithError(CellErrors.CYCLE);
+        } while (cell != firstCell);
+    }
+
+    private void ParseFormula()
+    {
+        var operandNames = new List<string>();
         var operators = new List<string>();
         var reader = new FormulaTokenReader(new StringReader(formula));
         Token formulaToken;
@@ -45,7 +90,7 @@ class FormulaCell : Cell
             switch (formulaToken.Type)
             {
                 case TokenType.OPERAND:
-                    operands.Add(formulaToken.Content);
+                    operandNames.Add(formulaToken.Content);
                     break;
                 case TokenType.OPERATOR:
                     operators.Add(formulaToken.Content);
@@ -55,81 +100,31 @@ class FormulaCell : Cell
 
         if (operators.Count == 0)
         {
-            Error = CellErrors.MISSING_OPERATOR;
+            FinishWithError(CellErrors.MISSING_OPERATOR);
             return;
         }
-        if (operators.Count != 1 || operands.Count != 2)
+        if (operators.Count != 1 || operandNames.Count != 2)
         {
-            Error = CellErrors.INVALID_FORMULA;
+            FinishWithError(CellErrors.INVALID_FORMULA);
             return;
         }
 
+        operatorSymbol = operators[0];
         try
         {
-            Cell left = FindCell(operands[0]);
-            Cell right = FindCell(operands[1]);
-            CalculateResult(operators[0], left, right);
+            operands.Add(FindCell(operandNames[0]));
+            operands.Add(FindCell(operandNames[1]));
         }
         catch (FormatException)
         {
-            Error = CellErrors.INVALID_FORMULA;
+            FinishWithError(CellErrors.INVALID_FORMULA);
         }
     }
 
-    private void CalculateResult(string operatorSymbol, Cell left, Cell right)
+    private Cell FindCell(string operandName)
     {
-        int leftValue = EvaluateOperand(left);
-        int rightValue = EvaluateOperand(right);
+        CellReference reference = OperandParser.Parse(operandName);
 
-        if (Error == CellErrors.CYCLE)
-        {
-            return;
-        }
-
-        if (left.Error != null || right.Error != null)
-        {
-            Error = CellErrors.INVALID_OPERAND;
-        }
-        else if (operatorSymbol == "/" && rightValue == 0)
-        {
-            Error = CellErrors.DIVISION_BY_ZERO;
-        }
-        else
-        {
-            value = ApplyOperator(operatorSymbol, leftValue, rightValue);
-        }
-    }
-
-    private int EvaluateOperand(Cell operand)
-    {
-        if (operand is FormulaCell formulaCell)
-        {
-            currentOperand = formulaCell;
-            if (formulaCell.state == EvaluationState.IN_PROGRESS)
-            {
-                // The operand is waiting for this cell, so we found a cycle
-                MarkCycle();
-            }
-        }
-        return operand.evaluate();
-    }
-
-    // Goes from operand to operand until it gets back to this cell
-    private void MarkCycle()
-    {
-        FormulaCell? cell = this;
-        do
-        {
-            cell.Error = CellErrors.CYCLE;
-            cell = cell.currentOperand;
-        } while (cell != null && cell != this);
-    }
-
-    private Cell FindCell(string operand)
-    {
-        CellReference reference = OperandParser.Parse(operand);
-
-        // Cells outside of the table count as empty
         if (!IsInsideTable(reference))
         {
             return new EmptyCell();
@@ -143,7 +138,40 @@ class FormulaCell : Cell
             && reference.Column < sheetTableReference[reference.Row].Count;
     }
 
-    private static int ApplyOperator(string operatorSymbol, int left, int right)
+    private FormulaCell? FindUnfinishedOperand()
+    {
+        foreach (Cell operand in operands)
+        {
+            if (operand is FormulaCell formulaCell && formulaCell.state != EvaluationState.FINISHED)
+            {
+                return formulaCell;
+            }
+        }
+        return null;
+    }
+
+    // Can be called only when both operands are already evaluated
+    private void CalculateResult()
+    {
+        int left = operands[0].evaluate();
+        int right = operands[1].evaluate();
+
+        if (operands[0].Error != null || operands[1].Error != null)
+        {
+            FinishWithError(CellErrors.INVALID_OPERAND);
+        }
+        else if (operatorSymbol == "/" && right == 0)
+        {
+            FinishWithError(CellErrors.DIVISION_BY_ZERO);
+        }
+        else
+        {
+            value = ApplyOperator(left, right);
+            state = EvaluationState.FINISHED;
+        }
+    }
+
+    private int ApplyOperator(int left, int right)
     {
         switch (operatorSymbol)
         {
@@ -159,5 +187,11 @@ class FormulaCell : Cell
             default:
                 throw new FormatException($"Unknown operator: '{operatorSymbol}'");
         }
+    }
+
+    private void FinishWithError(string error)
+    {
+        Error = error;
+        state = EvaluationState.FINISHED;
     }
 }

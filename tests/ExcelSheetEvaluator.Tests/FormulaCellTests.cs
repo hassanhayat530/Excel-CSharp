@@ -95,4 +95,18 @@ public class FormulaCellTests
 
         Assert.Equal(int.MinValue, new FormulaCell(table, "A1/B1").evaluate());
     }
+
+    [Fact]
+    public void Evaluate_VeryLongChain_DoesNotOverflowStack()
+    {
+        const int LENGTH = 200000;
+        List<List<Cell>> table = [];
+        for (int row = 1; row <= LENGTH; row++)
+        {
+            AddFormula(table, $"A{row + 1}+B{LENGTH + 1}");
+        }
+        table.Add([new ValueCell(0), new ValueCell(1)]);
+
+        Assert.Equal(LENGTH, table[0][0].evaluate());
+    }
 }
