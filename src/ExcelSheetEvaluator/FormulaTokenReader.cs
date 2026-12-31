@@ -1,10 +1,8 @@
-using System.Text;
-
 class FormulaTokenReader(StringReader reader) : ITokenReader {
     const char NULL_OPERATOR = '_'; 
     public TextReader Reader { get; } = reader;
     private char pendingOperator = NULL_OPERATOR;
-    private readonly StringBuilder currentOperand = new StringBuilder();
+    private string currentOperand = "";
     
     public Token Read() {
         int c;
@@ -25,10 +23,10 @@ class FormulaTokenReader(StringReader reader) : ITokenReader {
                 return ReturnCurrentOperand();
             }
 
-            currentOperand.Append(ch);
+            currentOperand += ch;
         }
 
-        if (currentOperand.Length > 0)
+        if (!currentOperand.Equals(string.Empty))
         {
             return ReturnCurrentOperand();
         }
@@ -37,8 +35,8 @@ class FormulaTokenReader(StringReader reader) : ITokenReader {
 
     Token ReturnCurrentOperand()
     {
-        string tempOperand = currentOperand.ToString();
-        currentOperand.Clear();
+        string tempOperand = currentOperand;
+        currentOperand = string.Empty;
         return new Token(tempOperand, TokenType.OPERAND);
     }
 

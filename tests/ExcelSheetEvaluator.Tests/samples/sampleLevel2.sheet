@@ -1,0 +1,9 @@
+[] 3 =B1*A2
+19 =C1+C2 42
+car
+=B2/A1 =A1-B4 =C2+A4
+=error =A1+bus
+=Sheet1!A2+B1 =Sheet1!B1*Sheet1!A1 =B1-Sheet1!Z99
+=Missing!A1+B1 =Sheet1!C1+B1 =B1/Sheet1!B2
+=Sheet1!A3+B1 =Sheet1!bus+B1 =Sheet1!A2
+=Sheet1!B3+B1 =A8+B1
